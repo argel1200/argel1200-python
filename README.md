@@ -22,10 +22,11 @@ Useful when you need to (or it's just more elegant to) dynamically determine the
 
 ### add_logging_level
 
-Add custom logging levels
+Add custom logging levels. Pass syslog_priority (e.g. 'notice', 'debug') to map the level for logging.handlers.SysLogHandler -- otherwise SysLogHandler sends unknown levels as 'warning'.
+Re-adding a level with the same name and number is a no-op.
 
 ### logging_init
-Uses haggis.logs to add two additional "debug" logging levels: 'TRACE' and 'MEMDUMP' and initializes a logging instance if return_logger is True.
+Adds the syslog 'NOTICE' level (between INFO and WARNING) plus two additional "debug" logging levels: 'TRACE' and 'MEMDUMP', maps them for SysLogHandler, and initializes a logging instance if return_logger is True.
 
 ### log_or_print
 
@@ -45,6 +46,10 @@ Provides basic error handling (required for standalone=False)
 ---
 
 # History
+## 1.4.0
+- Added NOTICE logging level (25, between INFO and WARNING), matching syslog's LOG_NOTICE.
+- add_logging_level now takes syslog_priority so custom levels map correctly with SysLogHandler (TRACE/MEMDUMP used to be sent as 'warning').
+- add_logging_level / logging_init no longer raise if called again with the same level.
 ## 1.3.0
 - Restructured so that people can use e.g. open_file without having to install click or dumper.
 -- Pulling some tricks in utilities/__init__.py to maintain backwards compatibility.

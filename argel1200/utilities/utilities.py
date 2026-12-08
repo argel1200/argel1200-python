@@ -1,5 +1,6 @@
 import errno
 import logging
+import logging.handlers
 import os
 import re
 import sys
@@ -91,14 +92,20 @@ def import_class_from_string(path, parent_class_name=''):
 # Logging utilities
 #
 
-def add_logging_level(level_name, level_num, method_name=None):
+def add_logging_level(level_name, level_num, method_name=None, syslog_priority=None):
     """
     Dynamically adds a new logging level to the Python logging module.
+
+    Calling this again with the same name and number is a no-op (aside from
+    updating the syslog mapping), so logging_init() can safely be called more than once.
 
     :param level_name: Name of the logging level (e.g. 'TRACE', 'MEMDUMP').
     :param level_num: Numeric value of the logging level (e.g. logging.DEBUG - 1 for TRACE).
     :param method_name: The method name to be added to the logging module (e.g. 'trace').
                         If not provided, the lowercase version of level_name will be used.
+    :param syslog_priority: Syslog priority name to map this level to when using
+                            logging.handlers.SysLogHandler (e.g. 'notice', 'debug').
+                            Without this, SysLogHandler sends unknown levels as 'warning'.
     """
     # Ensure the level_name is uppercase for the numeric constant
     uppercase_level_name = level_name.upper()
@@ -106,12 +113,25 @@ def add_logging_level(level_name, level_num, method_name=None):
     # Ensure method_name is lowercase, or derive it from level_name
     lowercase_method_name = method_name.lower() if method_name else level_name.lower()
 
+    if syslog_priority is not None:
+        syslog_priority = syslog_priority.lower()
+        if syslog_priority not in logging.handlers.SysLogHandler.priority_names:
+            raise ValueError(f"Unknown syslog priority '{syslog_priority}'")
+
     # Check for conflicts with existing level constants and method names
-    if hasattr(logging, uppercase_level_name):
+    already_exists = hasattr(logging, uppercase_level_name)
+    if already_exists and getattr(logging, uppercase_level_name) != level_num:
         raise ValueError(f"Logging level '{uppercase_level_name}' already exists")
 
-    if hasattr(logging, lowercase_method_name):
+    if not already_exists and hasattr(logging, lowercase_method_name):
         raise ValueError(f"Logging method '{lowercase_method_name}' already exists")
+
+    if syslog_priority is not None:
+        # priority_map is a class attribute, so this applies to every SysLogHandler
+        logging.handlers.SysLogHandler.priority_map[uppercase_level_name] = syslog_priority
+
+    if already_exists:
+        return  # Already registered identically
 
     # Add the level to the logging module
     logging.addLevelName(level_num, uppercase_level_name)
@@ -139,11 +159,16 @@ def logging_init(return_logger=False):
     """
     Initializes the logging module with custom levels and a default configuration.
 
+    NOTICE is the syslog level between INFO and WARNING (normal but significant).
     TRACE is for more detail beyond DEBUG
     MEMDUMP for even more detail than TRACE.
+
+    All three are mapped for logging.handlers.SysLogHandler (NOTICE -> notice,
+    TRACE/MEMDUMP -> debug) so they don't get sent to syslog as 'warning'.
     """
-    add_logging_level('TRACE', logging.DEBUG - 1)
-    add_logging_level('MEMDUMP', logging.DEBUG - 9)
+    add_logging_level('NOTICE', logging.INFO + 5, syslog_priority='notice')
+    add_logging_level('TRACE', logging.DEBUG - 1, syslog_priority='debug')
+    add_logging_level('MEMDUMP', logging.DEBUG - 9, syslog_priority='debug')
     logging.basicConfig(level=logging.MEMDUMP, format='%(asctime)s - %(levelname)s - %(message)s')
 
     log_levels = {
@@ -151,6 +176,7 @@ def logging_init(return_logger=False):
         'trace': logging.TRACE,
         'debug': logging.DEBUG,
         'info': logging.INFO,
+        'notice': logging.NOTICE,
         'warning': logging.WARNING,
         'error': logging.ERROR,
         'critical': logging.CRITICAL,

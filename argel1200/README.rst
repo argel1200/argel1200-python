@@ -33,12 +33,14 @@ Logging utilities
 add_logging_level
 ^^^^^^^^^^^^^^^^^
 
-Add custom logging levels
+Add custom logging levels. Pass syslog_priority (e.g. 'notice', 'debug') to map the level for logging.handlers.SysLogHandler -- otherwise SysLogHandler sends unknown levels as 'warning'.
+
+Re-adding a level with the same name and number is a no-op.
 
 logging_init
 ^^^^^^^^^^^^
 
-Uses add_log_level to add two additional "debug" logging levels: 'TRACE' and 'MEMDUMP' and initializes a logging instance if return_logger is True.
+Uses add_logging_level to add the syslog 'NOTICE' level (between INFO and WARNING) plus two additional "debug" logging levels: 'TRACE' and 'MEMDUMP', maps them for SysLogHandler, and initializes a logging instance if return_logger is True.
 
 log_or_print
 ^^^^^^^^^^^^
